@@ -93,8 +93,9 @@ function scale(big,x=.5,y=.5){
  [x,y]=points[pos]||[.5,.5]
  }
 frame.classList.toggle('large',big);zoom.textContent=big?'适应':'原尺寸';frame.scrollTo(big?photo.clientWidth*x-frame.clientWidth/2:0,big?photo.clientHeight*y-frame.clientHeight/2:0)}
-let active;
+let active,deadline,backoff;
 function cancelLoad(){
+ clearTimeout(deadline);clearTimeout(backoff);
  if(active){active.onload=active.onerror=null;active.removeAttribute('src');active=null}
 }
 box.addEventListener('close',cancelLoad);
@@ -102,14 +103,21 @@ function show(n){
  cancelLoad();pos=(n+items.length)%items.length;
  const item=items[pos],out=box.querySelector('output'),label=(pos+1)+' / '+items.length+'　'+item.alt;
  scale(false);photo.src=item.src;photo.alt=item.alt;photo.style.width='min(100%, 840px)';
- out.textContent=label+' · 高清加载中';zoom.disabled=true;
+ zoom.disabled=true;
+ function load(step){
  const hd=active=new Image();
- hd.onload=()=>{if(active!==hd)return;photo.src=hd.src;photo.style.width='';zoom.disabled=false;out.textContent=label;active=null};
+ out.textContent=label+[' · 高清加载中',' · 正在重试',' · 加载原图中'][step];
+ hd.onload=()=>{if(active!==hd)return;clearTimeout(deadline);photo.src=hd.src;photo.style.width='';zoom.disabled=false;out.textContent=label;active=null};
  hd.onerror=()=>{if(active!==hd)return;
- if(hd.src.endsWith('.avif')){out.textContent=label+' · 加载原图中';hd.src=item.dataset.full;return}
- out.textContent=label+' · 仅预览，点击图片重试';active=null};
- hd.src=item.dataset.hd;
+ cancelLoad();
+ if(step<2&&navigator.onLine){backoff=setTimeout(()=>load(step+1),step?100:450);return}
+ out.textContent=label+' · 仅预览，点击图片重试'};
+ deadline=setTimeout(hd.onerror, [9000,15000,25000][step]);
+ hd.src=step===2?item.dataset.full:item.dataset.hd+(step?'?retry=1':'');
+ }
+ load(0)
 }
+window.addEventListener('online',()=>{if(box.open&&zoom.disabled&&!active)show(pos)});
 items.forEach((im,n)=>im.parentNode.onclick=()=>{show(n);box.showModal()});
 box.querySelector('#prev').onclick=()=>show(pos-1);
 box.querySelector('#next').onclick=()=>show(pos+1);
@@ -135,4 +143,8 @@ box.onkeydown=e=>{if(e.key==='ArrowRight')show(pos+1);if(e.key==='ArrowLeft')sho
 <footer id="contact"><div><h2>聊聊合作吧</h2><p>求职意向 · 杭州 / 运营经理或主管</p></div><a href="mailto:liushangfangshi@outlook.com">liushangfangshi@outlook.com ↗</a><a href="#home">回到顶部 ↑</a></footer>
 <script>
 let line=document.querySelector('.plot');new IntersectionObserver(([e])=>line.style.animationPlayState=e.isIntersecting?'running':'paused').observe(line)
+</script><script>
+if('serviceWorker' in navigator && location.protocol!=='file:'){
+ navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{});
+}
 </script></html>
